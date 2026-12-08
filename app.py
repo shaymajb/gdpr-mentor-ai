@@ -318,7 +318,19 @@ def gauge_light(score):
     return fig
 
 # ── PDF ─────────────────────────────────────────────────────
+def _pdf_clean(t):
+    t = str(t)
+    for a, b in {"\u2019":"'", "\u2018":"'", "\u201c":'"', "\u201d":'"',
+                 "\u2013":"-", "\u2014":"-", "\u20ac":"EUR", "\u2022":"-",
+                 "\u00b7":"-", "\u2026":"..."}.items():
+        t = t.replace(a, b)
+    return t.encode("latin-1", "replace").decode("latin-1")
+
 def make_pdf(question, response, tool, score, sources):
+    question = _pdf_clean(question)
+    response = _pdf_clean(response)
+    tool = _pdf_clean(tool)
+    sources = [_pdf_clean(x) for x in (sources or [])]
     pdf = FPDF()
     pdf.add_page()
     pdf.set_margins(22,22,22)
@@ -329,7 +341,7 @@ def make_pdf(question, response, tool, score, sources):
     pdf.cell(0,12,"GDPR Compliance Report",ln=True)
     pdf.set_font("Helvetica","",9)
     pdf.set_text_color(120,130,150)
-    pdf.cell(0,6,f"GDPR Mentor  ·  {datetime.now().strftime('%d %B %Y, %H:%M')}",ln=True)
+    pdf.cell(0,6,f"GDPR Mentor  -  {datetime.now().strftime('%d %B %Y, %H:%M')}",ln=True)
     pdf.ln(4)
     pdf.set_draw_color(220,226,236)
     pdf.line(22,pdf.get_y(),188,pdf.get_y())
@@ -359,7 +371,7 @@ def make_pdf(question, response, tool, score, sources):
     pdf.cell(0,5,"ANALYSIS",ln=True)
     pdf.set_font("Helvetica","",10)
     pdf.set_text_color(20,32,56)
-    pdf.multi_cell(0,6,response.encode("latin-1","replace").decode("latin-1"))
+    pdf.multi_cell(0,6,response)
     pdf.ln(4)
 
     if sources:
@@ -369,7 +381,7 @@ def make_pdf(question, response, tool, score, sources):
         pdf.set_font("Helvetica","",9)
         pdf.set_text_color(60,80,110)
         for s in sources:
-            pdf.cell(0,5,f"  ·  {s}",ln=True)
+            pdf.cell(0,5,f"  -  {s}",ln=True)
 
     tmp = tempfile.NamedTemporaryFile(delete=False, suffix=".pdf")
     pdf.output(tmp.name)
@@ -516,14 +528,17 @@ if prompt:
                             </div>
                         </div>""", unsafe_allow_html=True)
 
-                pdf_path = make_pdf(prompt, response, tool, score, sources)
-                with open(pdf_path,"rb") as f:
-                    st.download_button(
-                        label="Download compliance report",
-                        data=f,
-                        file_name=f"gdpr_report_{datetime.now().strftime('%Y%m%d_%H%M')}.pdf",
-                        mime="application/pdf"
-                    )
+                try:
+                    pdf_path = make_pdf(prompt, response, tool, score, sources)
+                    with open(pdf_path,"rb") as f:
+                        st.download_button(
+                            label="Download compliance report",
+                            data=f,
+                            file_name=f"gdpr_report_{datetime.now().strftime('%Y%m%d_%H%M')}.pdf",
+                            mime="application/pdf"
+                        )
+                except Exception as pdf_err:
+                    st.warning(f"PDF export unavailable - {pdf_err}")
 
                 st.session_state.history.append(HumanMessage(content=prompt))
                 st.session_state.history.append(AIMessage(content=response))

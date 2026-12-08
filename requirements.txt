@@ -14,3 +14,4 @@ requests
 ragas
 plotly
 fpdf2
+huggingface-hub>=1.5.0,<2.0
